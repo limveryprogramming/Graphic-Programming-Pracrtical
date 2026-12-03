@@ -1,26 +1,30 @@
 #include <Windows.h>
 #include <gl/GL.h>
 #include <gl/GLU.h>
+#include <stdio.h>
 
 #pragma comment (lib, "OpenGL32.lib") //Get the OpenGL library
 #pragma comment (lib, "GLU32.lib") // link GLU32.lib
 
-#define WINDOW_TITLE "Practical 6 lighting and material"
+#define WINDOW_TITLE "Practical 7 texture"
 
-GLUquadricObj* var = NULL;  //the quadric object (practical 4B)
-bool light0On = true;       //L switches this
-bool lightingOn = true;     //G switches this
-int material = 0;           //M cycles this: 0 white, 1 green, 2 red, 3 yellow
+//Step1 : variable declaration
+GLuint texture = 0;
+BITMAP BMP;
+HBITMAP hBMP = NULL;
 
-GLfloat lightAmbient[] = { 0.2f, 0.2f, 0.2f, 1.0f };   //i.   a little white ambient light
-GLfloat lightDiffuse[] = { 1.0f, 0.0f, 0.0f, 1.0f };   //ii.  RED diffuse light
-GLfloat lightPosition[] = { 1.0f, 1.0f, 1.0f, 0.0f };  //iii. x,y,z,w (w = 0: directional light, rays come from (1,1,1))
-
-//the 4 materials M cycles through
-GLfloat white[] = { 1.0f, 1.0f, 1.0f, 1.0f };   //0
-GLfloat green[] = { 0.0f, 1.0f, 0.0f, 1.0f };   //1
-GLfloat red[] = { 1.0f, 0.0f, 0.0f, 1.0f };     //2
-GLfloat yellow[] = { 1.0f, 1.0f, 0.0f, 1.0f };  //3
+// DEBUG: print to Visual Studio's Output window (View > Output, "Show output from: Debug")
+void debugLog(const char* format, ...)
+{
+	char text[1024];
+	va_list args;
+	va_start(args, format);
+	vsprintf_s(text, format, args);
+	va_end(args);
+	OutputDebugStringA("[DEBUG] ");
+	OutputDebugStringA(text);
+	OutputDebugStringA("\n");
+}
 
 LRESULT WINAPI WindowProcedure(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -32,9 +36,7 @@ LRESULT WINAPI WindowProcedure(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam
 
 	case WM_KEYDOWN:
 		if (wParam == VK_ESCAPE) PostQuitMessage(0);
-		if (wParam == 'L') light0On = !light0On;
-		if (wParam == 'G') lightingOn = !lightingOn;
-		if (wParam == 'M') material = (material + 1) % 4;
+
 		break;
 
 	default:
@@ -85,33 +87,24 @@ bool initPixelFormat(HDC hdc)
 //--------------------------------------------------------------------
 void display() //Runs every frame according to the CPU
 {
-	glClearColor(0.08f, 0.08f, 0.10f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glLoadIdentity();
 
-	//sheet 1b: the properties of light 0 (set while the modelview matrix is the identity)
-	glLightfv(GL_LIGHT0, GL_AMBIENT, lightAmbient);
-	glLightfv(GL_LIGHT0, GL_DIFFUSE, lightDiffuse);
-	glLightfv(GL_LIGHT0, GL_POSITION, lightPosition);
+	glClearColor(0.15f, 0.15f, 0.18f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); // FIX: depth test is on, so clear depth too
 
-	//sheet 1c, 1e: switch light 0 on or off (L key)
-	if (light0On) glEnable(GL_LIGHT0);
-	else          glDisable(GL_LIGHT0);
+	glEnable(GL_TEXTURE_2D); // Step 4 a)
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glColor3f(1.0f, 1.0f, 1.0f); // white: the texture is multiplied by this colour
 
-	//sheet 1d: switch the whole lighting system on or off (G key)
-	if (lightingOn) glEnable(GL_LIGHTING);
-	else            glDisable(GL_LIGHTING);
+	// Step 4 f): a texture coordinate BEFORE each vertex
+	// (0,0) is the bottom-left corner of the picture, (1,1) the top-right corner
+	glBegin(GL_QUADS);
+	glTexCoord2f(0.0f, 0.0f); glVertex2f(-0.7f, -0.7f); // bottom left
+	glTexCoord2f(1.0f, 0.0f); glVertex2f(0.7f, -0.7f); // bottom right
+	glTexCoord2f(1.0f, 1.0f); glVertex2f(0.7f, 0.7f); // top right
+	glTexCoord2f(0.0f, 1.0f); glVertex2f(-0.7f, 0.7f); // top left
+	glEnd();
 
-	// sheet 2b: the material of the objects drawn after these lines (M key)
-	GLfloat* colour = white;
-	if (material == 1) colour = green;
-	if (material == 2) colour = red;
-	if (material == 3) colour = yellow;
-	glMaterialfv(GL_FRONT, GL_AMBIENT, colour);
-	glMaterialfv(GL_FRONT, GL_DIFFUSE, colour);
-
-	glColor3f(0.7f, 0.7f, 0.7f);		// used only when lighting is off
-	gluSphere(var, 0.7, 40, 40);
+	glDisable(GL_TEXTURE_2D);
 }
 
 //--------------------------------------------------------------------
@@ -126,7 +119,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 	wc.lpszClassName = WINDOW_TITLE;
 	wc.style = CS_HREDRAW | CS_VREDRAW;
 
-	if (!RegisterClassEx(&wc)) return false;
+	if (!RegisterClassEx(&wc)) { debugLog("RegisterClassEx FAILED, error %lu", GetLastError()); return false; }
 	RECT rc = { 0,0,640,640 };
 	HWND hWnd = CreateWindow(WINDOW_TITLE, WINDOW_TITLE, WS_OVERLAPPEDWINDOW,
 		CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
@@ -139,17 +132,53 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 	HDC hdc = GetDC(hWnd);
 
 	//	initialize pixel format for the window
-	initPixelFormat(hdc);
+	if (!initPixelFormat(hdc)) debugLog("SetPixelFormat FAILED, error %lu", GetLastError());
 
 	//	get an openGL context
 	HGLRC hglrc = wglCreateContext(hdc);
 
 	//	make context current
-	if (!wglMakeCurrent(hdc, hglrc)) return false;
+	if (!wglMakeCurrent(hdc, hglrc)) { debugLog("wglMakeCurrent FAILED, error %lu", GetLastError()); return false; }
+	debugLog("OpenGL OK: %s / %s", (const char*)glGetString(GL_VENDOR), (const char*)glGetString(GL_RENDERER));
 
-	//--------------------------------
-	//	End initialization
-	//--------------------------------
+
+	// ---------------------------------------------------
+	// End initialization
+	// ---------------------------------------------------
+
+	// Step 3: initialize texture info (ONCE, after the OpenGL context exists)
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4); // a) each BMP row is padded to a multiple of 4 bytes
+	hBMP = (HBITMAP)LoadImageA(GetModuleHandle(NULL), "Box.bmp", IMAGE_BITMAP,
+		0, 0, LR_CREATEDIBSECTION | LR_LOADFROMFILE); // b) read the file
+
+	char workDir[MAX_PATH] = "";
+	GetCurrentDirectoryA(MAX_PATH, workDir);
+	debugLog("Working folder: %s", workDir);
+	debugLog("Looking for:    %s\\Box.bmp", workDir);
+
+	if (hBMP == NULL)
+	{
+		debugLog("LoadImage FAILED, error %lu (2 = file not in that folder)", GetLastError());
+		MessageBoxA(hWnd, "Box.bmp was not found. Put it in the project folder.", "Practical 7", MB_OK);
+		return false;
+	}
+
+	GetObject(hBMP, sizeof(BMP), &BMP); // c) width, height and pixels into BMP
+	debugLog("Box.bmp loaded: %ld x %ld, %d bits per pixel (must be 24)", BMP.bmWidth, BMP.bmHeight, BMP.bmBitsPixel);
+	if (BMP.bmBitsPixel != 24)
+		MessageBoxA(hWnd, "Box.bmp is not 24-bit. Open it in Paint > Save As > 24-bit Bitmap.", "Practical 7", MB_OK);
+
+	// Step 4: assign texture (b to e here, ONCE; a and f are in display)
+	glGenTextures(1, &texture);                                       // b) get an unused texture
+	glBindTexture(GL_TEXTURE_2D, texture);                            // c) create the texture
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); // d) filters
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, BMP.bmWidth, BMP.bmHeight, 0, GL_BGR_EXT, GL_UNSIGNED_BYTE, BMP.bmBits);
+
+	debugLog("glTexImage2D -> glGetError = 0x%X (0 = OK)", glGetError());
+
+	DeleteObject(hBMP);
+
 
 	// The projection
 	glMatrixMode(GL_PROJECTION);
@@ -158,7 +187,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 	glMatrixMode(GL_MODELVIEW);
 
 	glEnable(GL_DEPTH_TEST);
-	var = gluNewQuadric(); //Create the quadric object ONCE!!!
 
 	ShowWindow(hWnd, nCmdShow);
 
@@ -180,7 +208,13 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow)
 		SwapBuffers(hdc);
 	}
 
-	gluDeleteQuadric(var);
+	debugLog("Program closed normally");
+
+	glDeleteTextures(1, &texture);
+	wglMakeCurrent(NULL, NULL);
+	wglDeleteContext(hglrc);
+	ReleaseDC(hWnd, hdc);
+
 	UnregisterClass(WINDOW_TITLE, wc.hInstance);
 
 	return true;
